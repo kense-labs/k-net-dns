@@ -42,4 +42,35 @@ fn main() {
         law(index, want, ok, if want { out[0] == 120 && out[1..] == addr } else { out[..] == "x" });
         index += 1;
     } } } }
+    for ip in 2 { for alias in 2 { for extra in 3 { for fault in 12 {
+        var input = str("\0\0\0\x2a\x81\x80\0\x01\0\0\0\0\0\0\x03svc\0\0\x01\0\x01");
+        input[9] = (1 + extra + alias) as u8;
+        if ip == 1 { input[20] = 28; }
+        if alias == 1 { input.append("\xc0\x0c\0\x05\0\x01\0\0\0\x1e\0\x05\x02db\xc0\x0c"); }
+        var expected = str("x"); var last = 0;
+        for j in (extra + 1) {
+            last = input.len;
+            input.append(if alias == 1 { "\xc0\x21" } else { "\xc0\x0c" });
+            input.append(if ip == 0 { "\0\x01\0\x01\0\0\0\x1e\0\x04\x0a\x2d\0" } else { "\0\x1c\0\x01\0\0\0\x1e\0\x10\xfd\0\0\x43\0\0\0\0\0\0\0\0\0\0\0" });
+            input.push((7 + j) as u8);
+            expected.append(if ip == 0 { "\x0a\x2d\0" } else { "\xfd\0\0\x43\0\0\0\0\0\0\0\0\0\0\0" });
+            expected.push((7 + j) as u8);
+        }
+        if fault == 1 { input[last + 1] = (last - 2) as u8; }
+        if fault == 2 { input[last + 1] = 13; }
+        if fault == 3 { input[last + 5] = 3; }
+        if fault == 4 { input[last + 11] = 2; }
+        if fault == 5 { input[last + 3] = 15; }
+        if fault == 6 { input[9] += 1; }
+        if fault == 7 { input[9] -= 1; }
+        if fault == 8 { input.push(0); }
+        if fault == 9 { input[last + 1] = 255; }
+        if fault == 10 { input[last] = 64; }
+        if fault == 11 { input[3] = 41; }
+        input[1] = (input.len - 2) as u8;
+        var output = str("x");
+        let ok = net_dns::lookup_all("svc", 42, ip == 1, input, output);
+        law(index, fault == 0, ok, if fault == 0 { output[..] == expected[..] } else { output[..] == "x" });
+        index += 1;
+    } } } }
 }

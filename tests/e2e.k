@@ -11,6 +11,8 @@ fn main() {
         var literal = str(reply[..29], "\x09localhost\0", reply[31..]);
         literal[1] += 9; transport(literal, i == 1); var addr: u8[>..] = []; assert(net_dns::lookup_host("localhost", 42, i == 1, reply, addr) && addr.len == n && addr[n - 1] == 1);
         assert(!net_dns::lookup_host("localhost", 43, i == 1, reply, addr) && addr.len == n); }
+    rrsets();
+    record_limits();
     print("E2E OK");
 }
 fn transport(reply: const u8[:], v6: bool) {
@@ -36,4 +38,64 @@ fn transport(reply: const u8[:], v6: bool) {
             var want: u8[>..] = []; assert(net_dns::query("localhost", 42, v6, want)); assert(got[..] == want[..]);
         }
     }
+}
+
+fn rrsets() {
+    let question = "\0\0\0\x2a\x81\x80\0\x01\0\x03\0\0\0\0\x03svc\0\0\x01\0\x01";
+    let alias = "\xc0\x0c\0\x05\0\x01\0\0\0\x1e\0\x05\x02db\xc0\x0c";
+    let first = "\xc0\x21\0\x01\0\x01\0\0\0\x1e\0\x04\x0a\x2d\0\x07";
+    let second = "\x02DB\x03svc\0\0\x01\0\x01\0\0\0\x1e\0\x04\x0a\x2d\0\x08";
+    var frame = str(question, alias, first, second);
+    frame[1] = (frame.len - 2) as u8;
+    var out = str("x");
+    for i in frame.len {
+        var partial = str(frame[..i]);
+        if i >= 2 { partial[1] = (i - 2) as u8; }
+        assert(!net_dns::lookup_all("svc", 42, false, partial, out) && out[..] == "x");
+    }
+    var cycle = str(question, "\xc0\x0c\0\x05\0\x01\0\0\0\x1e\0\x02\xc0\x0c", first, second);
+    cycle[1] = (cycle.len - 2) as u8;
+    assert(!net_dns::lookup_all("svc", 42, false, cycle, out) && out[..] == "x");
+    assert(!net_dns::lookup_host("svc", 42, false, frame, out) && out[..] == "x");
+    let listener = net::listen_tcp("127.0.0.1", 0); assert(listener > 0); defer net::close(listener);
+    for i in 3 {
+        let socket = net::connect_tcp("127.0.0.1", net::local_port(listener), 1000); assert(socket > 0);
+        let peer = net::accept(listener, 1000); assert(peer > 0); defer net::close(peer);
+        var data = str(frame); if i == 1 { data[data.len - 5] = 5; }
+        assert(net::write_all(peer, data) && net::shutdown_write(peer));
+        let result = net_dns::exchange_all(socket, "svc", 42, false, 1000, out);
+        if i == 1 { assert(result == 5 && out[..] == "x\x0a\x2d\0\x07\x0a\x2d\0\x08"); }
+        else { assert(result == 0); }
+    }
+    assert(out[..] == "x\x0a\x2d\0\x07\x0a\x2d\0\x08\x0a\x2d\0\x07\x0a\x2d\0\x08");
+}
+fn record_limits() {
+    let question = "\0\0\0\x2a\x81\x80\0\x01\0\0\0\0\0\0\x03svc\0\0\x01\0\x01";
+    let a = "\xc0\x0c\0\x01\0\x01\0\0\0\x1e\0\x04\x0a\x2d\0\x07";
+    for i in 3 {
+        let count = 255 + i;
+        var reply = str(question); for j in count { reply.append(a); }
+        reply[0] = ((reply.len - 2) / 256) as u8; reply[1] = ((reply.len - 2) % 256) as u8;
+        reply[8] = (count / 256) as u8; reply[9] = (count % 256) as u8;
+        var output = str("x");
+        assert(net_dns::lookup_all("svc", 42, false, reply, output) == (i < 2));
+        assert(output.len == (if i < 2 { 1 + 4 * count } else { 1 }));
+    }
+    for i in 3 {
+        var reply = str(question); var owner = str("\xc0\x0c");
+        for j in (16 + i) {
+            reply.append(owner); reply.append("\0\x05\0\x01\0\0\0\x1e\0\x03");
+            owner.clear(); owner.push(1); owner.push((97 + j) as u8); owner.push(0);
+            reply.append(owner);
+        }
+        reply.append(owner); reply.append(a[2..]);
+        reply[0] = ((reply.len - 2) / 256) as u8; reply[1] = ((reply.len - 2) % 256) as u8;
+        reply[9] = (17 + i) as u8;
+        var output = str("x"); assert(net_dns::lookup_all("svc", 42, false, reply, output) == (i == 0));
+        assert(output.len == (if i == 0 { 5 } else { 1 }));
+    }
+    var cycle = str(question, "\xc0\x0c\0\x05\0\x01\0\0\0\x1e\0\x02\xc0\x0c", a);
+    cycle[1] = (cycle.len - 2) as u8; cycle[9] = 2;
+    var unchanged = str("x");
+    assert(!net_dns::lookup_all("svc", 42, false, cycle, unchanged) && unchanged[..] == "x");
 }
