@@ -1,0 +1,8 @@
+{
+  "scope": "构建 DNS A、AAAA 请求并检查标识、问题区和首个压缩名称应答，支持 TCP 长度前缀。调用方提供回复，不跟随 CNAME。",
+  "domain": "构造 1 到 66 字节标签，检查 63 字节上限和失败输出。",
+  "mutant": [
+    "        if part.len == 0 || part.len > 63 || contains(part, 0) { return false; }",
+    "        if part.len == 0 || part.len >= 63 || contains(part, 0) { return false; }"
+  ]
+}
