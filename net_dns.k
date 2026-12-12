@@ -17,10 +17,16 @@ fn query(host: const u8[:], id: i64, v6: bool, out: u8[>..]&) -> bool {
 fn lookup_host(host: const u8[:], id: i64, v6: bool, reply: const u8[:], out: u8[>..]&) -> bool {
     var q: u8[>..] = []; if !query(host, id, v6, q) || reply.len < q.len + 12 { return false; }
     let p = q.len; let n = if v6 { 16 } else { 4 };
-    if reply.len != p + 12 + n || (reply[0] as i64) * 256 + reply[1] != reply.len - 2 || reply[2..4] != q[2..4] || (reply[4] & 250) != 128 || (reply[5] & 79) != 0 { return false; }
+    if (reply[0] as i64) * 256 + reply[1] != reply.len - 2 || reply[2..4] != q[2..4] || (reply[4] & 250) != 128 || (reply[5] & 79) != 0 { return false; }
     if reply[6..8] != q[6..8] || reply[8] != 0 || reply[9] != 1 || reply[10..p] != q[10..p] { return false; }
-    if reply[p] != 192 || reply[p + 1] != 12 || reply[p + 2..p + 6] != q[p - 4..p] || reply[p + 10] != 0 || reply[p + 11] != n { return false; }
-    out.append(reply[p + 12..]); return true;
+    let rr = reply.len - 10 - n;
+    if rr == p + 2 {
+        if reply[p] != 192 || reply[p + 1] != 12 { return false; }
+    } else {
+        if rr != p + p - 18 || reply[p..rr] != q[14..p - 4] { return false; }
+    }
+    if reply[rr..rr + 4] != q[p - 4..p] || reply[rr + 8] != 0 || reply[rr + 9] != n { return false; }
+    out.append(reply[rr + 10..]); return true;
 }
 
 fn dns_diagnostic(code: i64) -> const u8[:] {
@@ -57,7 +63,8 @@ fn exchange(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, out: u8[
     let header = receive(socket, frame, 2, until);
     if header != 0 { return header; }
     let size = (frame[0] as i64) * 256 + frame[1] + 2;
-    if size != request.len + 12 + (if v6 { 16 } else { 4 }) { return 5; }
+    let short = request.len + 12 + (if v6 { 16 } else { 4 });
+    if size != short && size != short + request.len - 20 { return 5; }
     let body = receive(socket, frame, size, until);
     if body != 0 { return body; }
     if !lookup_host(host, id, v6, frame, out) { return 5; }
