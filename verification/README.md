@@ -1,19 +1,19 @@
 # 有限域契约验证
 
-- 实现提交 `a692106100c47ecdcc57e223159594945023257b`，工具 `k v0.2.2-1-gad64ed9-dirty (runtime 2f7840622c2e)`
-- [端到端程序](../tests/e2e.k) 通过。验证范围为构建 DNS A、AAAA 请求并检查标识、问题区和首个压缩名称应答，支持 TCP 长度前缀。调用方提供回复，不跟随 CNAME。
-- [独立判据及枚举](model.k) 生成 66 个观察值，期望为真的有 63 个，为假的有 3 个。
-- 输入边界为构造 1 到 66 字节标签，检查 63 字节上限和失败输出。
-- 契约文件 SHA-256 为 `78ac1f34b08e9847ee72d2ce4d4c77279f0421f026e32a70fd751513e57c3df7`。
+- 实现提交 `0224793409590f31c0bc529766387f9cf1a67c49`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
+- [端到端程序](../tests/e2e.k) 通过。验证范围为纯 K DNS A 和 AAAA 单地址查询。exchange 消费已连接的独占 TCP 连接，毫秒预算 1 到 60000，检查帧长、问题、标识、应答标志和压缩指针，失败不追加地址并关闭连接。限单条应答、原样问题区和指向偏移 12 的名称。未实现 UDP、CNAME、多地址及附加记录。
+- [独立判据及枚举](model.k) 生成 210 个观察值，期望为真的有 69 个，为假的有 141 个。
+- 输入边界为保留标签 1 至 66 字节的 66 项检查，新增两种地址族、八组标志、九类正常或错误报文的 144 项组合，TLC 范围由 65 和 66 扩展到 209 和 210。独立回环覆盖正常、半关闭、截断、超长、超时、无效预算和重试。模型不覆盖网络时序。
+- 契约文件 SHA-256 为 `444142c6d5d9da24051a7175459349c8088ca3df5fc529c91edb064fdb3d6479`。
 
 ## 结果
 
 ```text
-states: 131 generated, 66 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=65 Evaluate=65
+states: 419 generated, 210 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=209 Evaluate=209
 VERDICT: PASS
-states: 133 generated, 67 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=66 Evaluate=66
+states: 421 generated, 211 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=210 Evaluate=210
 VERDICT: PASS
 ```
 
@@ -21,7 +21,7 @@ TLC 穷举前 N−1 和全部 N 个观察值。每个编号由 K 测试程序的
 
 ## 反例
 
-在临时副本把 `        if part.len == 0 || part.len > 63 || contains(part, 0) { return false; }` 改为 `        if part.len == 0 || part.len >= 63 || contains(part, 0) { return false; }` 后，第 62 号观察值出现反例。预期 1，实际 0，后置条件 1。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
+在临时副本把 `(reply[4] & 250)` 改为 `(reply[4] & 130)` 后，第 102 号观察值出现反例。预期 0，实际 1，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
 
 ## 复核
 
