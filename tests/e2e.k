@@ -13,6 +13,7 @@ fn main() {
         assert(!net_dns::lookup_host("localhost", 43, i == 1, reply, addr) && addr.len == n); }
     rrsets();
     record_limits();
+    for rc in 6 { assert(net_dns::dns_diagnostic(rc).len > 0); }
     print("E2E OK");
 }
 fn transport(reply: const u8[:], v6: bool) {
