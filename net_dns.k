@@ -4,7 +4,7 @@ import std;
 import net;
 import os;
 
-fn push16(out: u8[>..]&, v: i64) { out.push((v >> 8) as u8); out.push(v as! u8); }
+inline fn push16(out: u8[>..]&, v: i64) { out.push((v >> 8) as u8); out.push(v as! u8); }
 fn query(host: const u8[:], id: i64, v6: bool, out: u8[>..]&) -> bool {
     if host.len == 0 || host.len > 253 || id < 0 || id > 65535 || ends_with(host, ".") { return false; }
     var b: u8[>..] = []; for v in [id, 256, 1, 0, 0, 0] { push16(b, v); }
@@ -79,14 +79,14 @@ fn decode(host: const u8[:], id: i64, v6: bool, reply: const u8[:], many: bool, 
     if pos != reply.len || addresses.len == 0 { return false; }
     out.append(addresses); return true;
 }
-fn lookup_host(host: const u8[:], id: i64, v6: bool, reply: const u8[:], out: u8[>..]&) -> bool {
+inline fn lookup_host(host: const u8[:], id: i64, v6: bool, reply: const u8[:], out: u8[>..]&) -> bool {
     return decode(host, id, v6, reply, false, out);
 }
 // Append A or AAAA bytes in wire order, preserving duplicates and record boundaries.
-fn lookup_all(host: const u8[:], id: i64, v6: bool, reply: const u8[:], out: u8[>..]&) -> bool {
+inline fn lookup_all(host: const u8[:], id: i64, v6: bool, reply: const u8[:], out: u8[>..]&) -> bool {
     return decode(host, id, v6, reply, true, out);
 }
-fn dns_diagnostic(code: i64) -> const u8[:] {
+inline fn dns_diagnostic(code: i64) -> const u8[:] {
     if code == 0 { return "ok"; }
     if code == 1 { return "invalid request"; }
     if code == 2 { return "connection error"; }
@@ -94,7 +94,7 @@ fn dns_diagnostic(code: i64) -> const u8[:] {
     if code == 4 { return "incomplete frame"; }
     return "invalid or unsupported DNS answer";
 }
-fn receive(socket: i64, frame: u8[>..]&, size: i64, until: i64) -> i64 {
+inline fn receive(socket: i64, frame: u8[>..]&, size: i64, until: i64) -> i64 {
     while frame.len < size {
         let left = until - clock_ns();
         if left <= 0 { return 3; }
@@ -127,5 +127,5 @@ fn transact(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, many: bo
     if !decode(host, id, v6, frame, many, out) { return 5; }
     return 0;
 }
-fn exchange(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, out: u8[>..]&) -> i64 { return transact(socket, host, id, v6, ms, false, out); }
-fn exchange_all(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, out: u8[>..]&) -> i64 { return transact(socket, host, id, v6, ms, true, out); }
+inline fn exchange(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, out: u8[>..]&) -> i64 { return transact(socket, host, id, v6, ms, false, out); }
+inline fn exchange_all(socket: i64, host: const u8[:], id: i64, v6: bool, ms: i64, out: u8[>..]&) -> i64 { return transact(socket, host, id, v6, ms, true, out); }
